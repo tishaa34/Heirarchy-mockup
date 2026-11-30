@@ -213,6 +213,7 @@ const sum = a => a.reduce((x, y) => x + y, 0);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const sid = name => name.split(' ')[0].toLowerCase();
+const slug = name => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 let db = clone(DATA);
 const state = { persona:'riya', charts:[], renderedHash:null, activityFilter:'all', tour:{ active:false, step:0 } };
@@ -437,12 +438,13 @@ function screenInstitute(deptId, instId, tab) {
         ${chartBox('chart-dist', 'Progress distribution', `${i.students} students by average progress`)}</div>` :
       `<div class="card p-10 text-center text-slate-500">No course activity yet. Assign a course to get ${esc(i.name)} started.</div>`;
   } else if (tab === 'instructors') {
-    body = `<div class="card overflow-hidden"><div class="overflow-x-auto"><table class="data"><thead><tr><th>Name</th><th>Courses taught</th><th>Students</th><th>Last active</th><th>Attendance logged</th></tr></thead><tbody>
+    body = `<div class="card overflow-hidden"><div class="overflow-x-auto"><table class="data"><thead><tr><th>Name</th><th>Courses taught</th><th>Students</th><th>Last active</th><th>Attendance logged</th><th></th></tr></thead><tbody>
       ${i.instructors.map(x => {
         const also = db.institutes.filter(o => o.id !== i.id && o.dept && o.instructors.some(y => y.name === x.name)).map(o => o.name);
-        return `<tr><td><div class="flex items-center gap-3">${avatar(initialsOf(x.name), 'w-8 h-8 text-xs')}<div><div class="font-semibold">${esc(x.name)}</div>${also.length ? `<div class="text-xs text-indigo-600">also at ${also.map(esc).join(', ')}</div>` : ''}${x.isNew ? '<div class="text-xs text-emerald-600 font-semibold">Just added</div>' : ''}</div></div></td>
+        return `<tr class="clickable" data-tour="instructor-${slug(x.name)}" onclick="go('${base}/instructor/${slug(x.name)}')"><td><div class="flex items-center gap-3">${avatar(initialsOf(x.name), 'w-8 h-8 text-xs')}<div><div class="font-semibold text-slate-900">${esc(x.name)}</div>${also.length ? `<div class="text-xs text-indigo-600">also at ${also.map(esc).join(', ')}</div>` : ''}${x.isNew ? '<div class="text-xs text-emerald-600 font-semibold">Just added</div>' : ''}</div></div></td>
           <td>${x.courses.length ? x.courses.map(c => `<span class="inline-block bg-slate-100 text-slate-700 rounded-md px-2 py-0.5 text-xs mr-1 mb-1">${esc(c)}</span>`).join('') : '<span class="text-slate-400">—</span>'}</td>
-          <td>${x.students}</td><td>${esc(x.lastActive)}</td><td>${x.attendance == null ? '<span class="text-slate-400">—</span>' : x.attendance + '%'}</td></tr>`;
+          <td>${x.students}</td><td>${esc(x.lastActive)}</td><td>${x.attendance == null ? '<span class="text-slate-400">—</span>' : x.attendance + '%'}</td>
+          <td class="text-right text-indigo-600 font-semibold whitespace-nowrap">View →</td></tr>`;
       }).join('')}</tbody></table></div>
       <div class="px-5 py-3 text-xs text-slate-400 border-t border-slate-100">Showing ${i.instructors.length} of ${i.instructors.length}</div></div>`;
   } else if (tab === 'students') {
@@ -525,6 +527,79 @@ function screenStudent(deptId, instId, studentId) {
   };
 }
 
+function instructorDetail(i, x) {
+  // Believable generated detail: classes this instructor took in the last 8 weeks,
+  // and the institute's students split evenly between its instructors.
+  const idx = i.instructors.indexOf(x), n = i.instructors.length;
+  const base = x.students ? Math.max(3, Math.round(x.students / 8)) : 0;
+  const wobble = [0, 1, -1, 1, 0, 2, -1, 1];
+  const trend = (x.attendance || 0) < 80 ? -1 : 0;   // low attendance = fewer classes logged lately
+  const weekly = base ? wobble.map((w, k) => Math.max(1, base + w + (trend ? -Math.floor(k / 3) : 0))) : [];
+  const students = x.students ? i.studentList.filter((_, k) => k % n === idx) : [];
+  const courses = x.courses.map(c => i.courses.find(ic => ic.name === c) || { name:c, enrolled:0, completion:0 });
+  const withP = courses.filter(c => !c.isNew && c.enrolled);
+  const classProgress = withP.length ? Math.round(sum(withP.map(c => c.completion)) / withP.length) : null;
+  return { weekly, students, courses, classProgress };
+}
+function screenInstructor(deptId, instId, xid) {
+  const d = dept(deptId), i = inst(instId), x = i.instructors.find(y => slug(y.name) === xid);
+  if (!x) return screenNotFound();
+  const base = `#/org/dept/${deptId}/inst/${instId}`;
+  const det = instructorDetail(i, x);
+  const workplaces = db.institutes.filter(o => o.instructors.some(y => y.name === x.name));
+  const others = workplaces.filter(o => o.id !== i.id);
+  const notTaught = i.courses.filter(c => !x.courses.includes(c.name));
+  return {
+    crumbs: [rootCrumb(), [d.short, `#/org/dept/${deptId}`], [i.name, base], ['Instructors', base + '/instructors'], [x.name]], bannerDept: deptId,
+    html: `
+      <div class="card p-6 mb-6 flex items-center gap-5 flex-wrap" data-tour="instructor-profile">
+        ${avatar(initialsOf(x.name), 'w-16 h-16 text-xl')}
+        <div class="flex-1 min-w-[220px]">
+          <div class="text-xs font-semibold uppercase tracking-wide text-slate-400">Instructor</div>
+          <h1 class="text-2xl font-bold tracking-tight">${esc(x.name)}</h1>
+          <p class="text-sm text-slate-500 mt-1">${esc(i.name)} · ${esc(d.short)}${x.isNew ? ' · <span class="text-emerald-600 font-semibold">Just added</span>' : ''}</p>
+          <p class="text-xs text-slate-400 mt-1">Last active: ${esc(x.lastActive)}</p>
+        </div>
+        <div class="flex gap-2 flex-wrap">
+          <button class="btn btn-primary" onclick="openAssignToInstructor('${deptId}','${instId}','${xid}')" ${notTaught.length ? '' : 'disabled title="Already teaches every course at this institute"'}>+ Assign course to ${esc(x.name.split(' ')[0])}</button>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        ${kpi('Students', x.students, { sub: 'At ' + esc(i.name) })}
+        ${kpi('Courses taught', x.courses.length)}
+        ${kpi('Attendance logged', x.attendance == null ? 'n/a' : x.attendance + '%', { sub: x.attendance != null && x.attendance < 80 ? '<span class="text-amber-600 font-semibold">⚠ Below 80% target</span>' : 'Target 80%' })}
+        ${kpi('Avg class progress', det.classProgress == null ? 'n/a' : det.classProgress + '%', { sub:'Across their courses here' })}
+      </div>
+      ${others.length ? `<div class="card p-5 mb-6 flex items-start gap-3 !bg-indigo-50 !border-indigo-100" data-tour="instructor-shared"><span class="text-xl">🏫</span>
+        <div class="text-sm text-slate-700"><b>${esc(x.name)} teaches at ${workplaces.length} institutes:</b> ${workplaces.map(o => o.id === i.id ? `<span class="font-semibold">${esc(o.name)}</span>` :
+          (o.dept && canSee(o.dept) ? `<a class="text-indigo-600 font-semibold hover:underline" href="#/org/dept/${o.dept}/inst/${o.id}/instructor/${xid}">${esc(o.name)}</a>` : `<span>${esc(o.name)}</span>`)).join(' and ')}.
+        Department totals count them once.</div></div>` : ''}
+      <div class="grid lg:grid-cols-2 gap-5 mb-6">
+        <div class="card overflow-hidden"><div class="px-5 py-4 font-semibold">Courses taught here</div>
+          <div class="overflow-x-auto"><table class="data"><thead><tr><th>Course</th><th>Enrolled</th><th>Avg completion</th></tr></thead><tbody>
+          ${det.courses.map(c => `<tr><td class="font-semibold">${esc(c.name)}</td><td>${c.enrolled}</td><td class="w-48">${c.isNew || !c.enrolled ? '<span class="text-slate-400 text-xs">Not started yet</span>' : progressBar(c.completion)}</td></tr>`).join('') ||
+            '<tr><td colspan="3" class="text-center text-slate-400 py-8">No courses assigned yet.</td></tr>'}
+          </tbody></table></div></div>
+        ${det.weekly.length ? chartBox('chart-classes', 'Classes taken', 'Last 8 weeks, from attendance logs') :
+          '<div class="card p-10 text-center text-slate-500 flex items-center justify-center">No classes logged yet.</div>'}
+      </div>
+      <div class="card overflow-hidden"><div class="px-5 py-4 font-semibold">Students in their classes</div>
+        <div class="overflow-x-auto"><table class="data"><thead><tr><th>Name</th><th>Class</th><th>Avg progress</th><th>Last login</th><th></th></tr></thead><tbody>
+        ${det.students.map(s => `<tr class="clickable" onclick="go('${base}/student/${sid(s.name)}')">
+          <td><div class="flex items-center gap-3">${avatar(initialsOf(s.name), 'w-8 h-8 text-xs')}<span class="font-semibold text-slate-900">${esc(s.name)}</span></div></td>
+          <td>${esc(s.cls)}</td><td class="w-48">${progressBar(s.progress, { warn: s.progress != null && s.progress < 40 })}</td>
+          <td class="${s.warn ? 'text-amber-600 font-semibold' : ''}">${esc(s.lastLogin)}${s.warn ? ' ⚠' : ''}</td><td class="text-right text-indigo-600 font-semibold">View →</td></tr>`).join('') ||
+          '<tr><td colspan="5" class="text-center text-slate-400 py-8">No students yet.</td></tr>'}
+        </tbody></table></div>
+        <div class="px-5 py-3 text-xs text-slate-400 border-t border-slate-100">Showing ${det.students.length} of ${x.students}</div></div>`,
+    mount() {
+      if (!det.weekly.length) return;
+      mkChart('chart-classes', { type:'bar', data:{ labels: det.weekly.map((_, k) => `Wk ${k + 1}`), datasets:[{ label:'Classes', data:det.weekly, backgroundColor: (x.attendance || 0) < 80 ? AMBER : INDIGO, borderRadius:6, maxBarThickness:32 }] },
+        options:{ plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ label: c => ` ${c.raw} classes` } } }, scales:{ y:{ beginAtZero:true, ticks:{ precision:0 } } } } });
+    }
+  };
+}
+
 function screenActivity() {
   const ids = myDeptIds();
   let rows = db.activity.filter(a => ids.includes(a.dept));
@@ -561,7 +636,7 @@ function screenAdminManagers() {
           <td>${portfolio(ids).institutes}</td>
           <td class="text-right"><button class="btn btn-ghost" data-tour="edit-${u.id}" onclick="openEditManager('${u.id}')">✎ Edit departments</button></td></tr>`; }).join('')}
       </tbody></table></div></div>
-      <div class="card p-5 flex items-start gap-3 bg-indigo-50/60 border-indigo-100"><span class="text-xl">💡</span>
+      <div class="card p-5 flex items-start gap-3 !bg-indigo-50 !border-indigo-100"><span class="text-xl">💡</span>
         <p class="text-sm text-slate-700"><b>Try it:</b> untick or tick a department for Riya, then use the <b>persona switcher</b> at the top to log in as Riya. Her home page changes instantly.</p></div>`
   };
 }
@@ -640,6 +715,7 @@ function route() {
         const i = inst(p[4]);
         if (!i || i.dept !== p[2]) return screenNotFound();
         if (p[5] === 'student' && p[6]) return screenStudent(p[2], p[4], p[6]);
+        if (p[5] === 'instructor' && p[6]) return screenInstructor(p[2], p[4], p[6]);
         return screenInstitute(p[2], p[4], TABS.some(t => t[0] === p[5]) ? p[5] : 'overview');
       }
     }
@@ -826,6 +902,22 @@ function openLinkInstitute(deptId) {
         toast(`${i.name} is now part of ${dept(did).short}`);
       };
     }
+  });
+}
+
+/* --- Assign a course to an instructor --- */
+function openAssignToInstructor(deptId, instId, xid) {
+  const i = inst(instId), x = i.instructors.find(y => slug(y.name) === xid);
+  const avail = i.courses.filter(c => !x.courses.includes(c.name));
+  if (!avail.length) { toast(`${x.name} already teaches every course at ${i.name}.`); return; }
+  openModal({
+    title:`Assign course · ${esc(x.name)}`, sub:`Courses already running at ${esc(i.name)}`, saveLabel:'Assign course',
+    body: label('Course', `<select id="f-course" class="field">${avail.map(c => `<option>${esc(c.name)}</option>`).join('')}</select>`, 'To add a brand-new course to the school, use “+ Assign course” on the institute page.'),
+    onSave: () => { const c = $('#f-course').value; return () => {
+      x.courses.push(c);
+      log(`assigned ${x.name} to teach ${c} at ${i.name}`, i.dept);
+      render(true); toast(`${x.name} now teaches ${c}`);
+    }; }
   });
 }
 
