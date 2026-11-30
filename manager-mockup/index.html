@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STEMbotix LMS · Manager role mockup</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; background:#f6f7fb; color:#0f172a; }
+  .card { background:#fff; border-radius:16px; box-shadow:0 1px 2px rgba(15,23,42,.05), 0 8px 24px rgba(15,23,42,.05); border:1px solid #eef0f5; }
+  .btn { display:inline-flex; align-items:center; gap:.4rem; padding:.55rem 1rem; border-radius:10px; font-weight:600; font-size:.875rem; transition:all .15s; cursor:pointer; white-space:nowrap; }
+  .btn-primary { background:#4f46e5; color:#fff; } .btn-primary:hover { background:#4338ca; }
+  .btn-ghost { background:#fff; color:#334155; border:1px solid #e2e8f0; } .btn-ghost:hover { background:#f8fafc; border-color:#c7d2fe; color:#4338ca; }
+  .btn:disabled { opacity:.6; cursor:wait; }
+  .field { width:100%; border:1px solid #e2e8f0; border-radius:10px; padding:.55rem .75rem; font-size:.9rem; background:#fff; }
+  .field:focus { outline:2px solid #c7d2fe; border-color:#6366f1; }
+  table.data { width:100%; font-size:.875rem; }
+  table.data th { text-align:left; font-weight:600; color:#64748b; font-size:.75rem; text-transform:uppercase; letter-spacing:.04em; padding:.75rem 1rem; background:#f8fafc; border-bottom:1px solid #eef0f5; }
+  table.data td { padding:.8rem 1rem; border-bottom:1px solid #f1f5f9; vertical-align:middle; }
+  table.data tr:last-child td { border-bottom:none; }
+  table.data tr.clickable { cursor:pointer; } table.data tr.clickable:hover td { background:#f8faff; }
+  .tip-wrap { position:relative; display:inline-flex; }
+  .info-dot { display:inline-flex; width:18px; height:18px; align-items:center; justify-content:center; border-radius:999px; background:#eef2ff; color:#4f46e5; font-size:12px; cursor:help; }
+  .tip { display:none; position:absolute; left:50%; top:130%; transform:translateX(-50%); width:230px; background:#0f172a; color:#fff; font-size:12px; line-height:1.4; padding:8px 10px; border-radius:8px; z-index:40; font-weight:400; text-transform:none; letter-spacing:0; }
+  .tip::before { content:""; position:absolute; top:-5px; left:50%; transform:translateX(-50%) rotate(45deg); width:10px; height:10px; background:#0f172a; }
+  .tip-wrap:hover .tip, .tip.force { display:block; }
+  .tour-hl { position:relative; z-index:45; outline:3px solid #6366f1; outline-offset:4px; border-radius:14px; animation:tourPulse 1.4s ease-in-out infinite; }
+  tr.tour-hl { outline-offset:-3px; } tr.tour-hl td { background:#eef2ff !important; }
+  @keyframes tourPulse { 0%,100% { outline-color:rgba(99,102,241,1); box-shadow:0 0 0 0 rgba(99,102,241,.45); } 50% { outline-color:rgba(99,102,241,.35); box-shadow:0 0 0 12px rgba(99,102,241,0); } }
+  #app-main { transition: margin-right .25s; }
+  body.tour-open #app-main { margin-right:380px; }
+  #tour-panel { transform:translateX(100%); transition:transform .25s; }
+  body.tour-open #tour-panel { transform:translateX(0); }
+  .toast-in { animation:toastIn .25s ease-out; }
+  @keyframes toastIn { from { opacity:0; transform:translate(-50%,12px); } to { opacity:1; transform:translate(-50%,0); } }
+  .fade-in { animation:fadeIn .2s ease-out; } @keyframes fadeIn { from { opacity:0; transform:translateY(4px);} to { opacity:1; transform:none; } }
+  .arrow-label { font-size:11px; color:#6366f1; font-weight:600; text-transform:uppercase; letter-spacing:.05em; }
+</style>
+</head>
+<body>
+
+<header id="topbar" class="fixed top-0 inset-x-0 h-16 bg-white border-b border-slate-200 z-30 flex items-center px-5 gap-4"></header>
+<aside id="sidebar" class="fixed top-16 bottom-0 left-0 w-60 bg-white border-r border-slate-200 z-20 overflow-y-auto pb-16"></aside>
+
+<div id="app-main" class="pt-16 pl-60 min-h-screen">
+  <div id="crumbs"></div>
+  <div id="banner"></div>
+  <main id="view" class="p-6 lg:p-8 max-w-7xl mx-auto"></main>
+</div>
+
+<div id="modal-root"></div>
+<div id="toast-root"></div>
+
+<aside id="tour-panel" class="fixed top-16 right-0 bottom-0 w-[380px] bg-white border-l border-slate-200 shadow-2xl z-[60] flex flex-col"></aside>
+<button id="tour-btn" onclick="startTour()" class="fixed bottom-5 right-5 z-40 btn btn-primary shadow-lg shadow-indigo-300/50 px-5 py-3 rounded-full">▶ Start walkthrough</button>
+<div class="fixed bottom-4 left-4 z-40 text-[11px] font-semibold tracking-wide bg-amber-100 text-amber-800 border border-amber-200 rounded-full px-3 py-1 shadow-sm">Prototype · sample data</div>
+
+<script>
+/* =====================================================================
+   SAMPLE DATA — edit numbers here. Everything on screen is computed
+   from this object (department & portfolio totals are calculated).
+   ===================================================================== */
+const DATA = {
+  users: {
+    admin:  { id:'admin',  name:'Admin User',  first:'Admin',  role:'Super Admin', initials:'AU', email:'admin@stembotix.com' },
+    riya:   { id:'riya',   name:'Riya Sharma', first:'Riya',   role:'Manager',     initials:'RS', email:'riya.sharma@stembotix.com' },
+    vikram: { id:'vikram', name:'Vikram Rao',  first:'Vikram', role:'Manager',     initials:'VR', email:'vikram.rao@stembotix.com' }
+  },
+
+  trendMonths: ['Jun','Jul','Aug','Sep','Oct','Nov'],
+
+  departments: [
+    { id:'science', name:'North Zone Science Department', short:'North Zone Science', color:'blue', managers:['riya'], avgProgress:63,
+      courses:['Intro to Electronics','Arduino Basics','Physics Lab Experiments','Coding with Scratch','Python for Kids','3D Printing Basics','Solar Energy Projects','Chemistry Fun Lab','Space Science 101'],
+      trend:{ active:[180,195,210,230,248,265], completions:[40,52,61,70,84,96] } },
+    { id:'robotics', name:'West Zone Robotics Department', short:'West Zone Robotics', color:'green', managers:['riya','vikram'], avgProgress:72,
+      courses:['Robotics Fundamentals','Line Follower Bot','Drone Basics','IoT with ESP32','Python for Kids','AI for Young Minds'],
+      trend:{ active:[90,100,112,125,138,145], completions:[20,26,31,38,44,50] } },
+    { id:'arts', name:'South Zone Arts Department', short:'South Zone Arts', color:'red', managers:[], avgProgress:66,
+      courses:['Drawing & Sketching','Digital Art Basics','Clay Modelling','Music & Rhythm','Animation Basics'],
+      trend:{ active:[48,52,55,60,65,70], completions:[10,13,16,19,23,27] } }
+  ],
+
+  institutes: [
+    { id:'sunrise', name:'Sunrise Public School', dept:'science', students:120, progress:72, status:'Good',
+      courses:[ {name:'Intro to Electronics',enrolled:110,completion:78}, {name:'Arduino Basics',enrolled:95,completion:70}, {name:'Physics Lab Experiments',enrolled:80,completion:74}, {name:'Coding with Scratch',enrolled:120,completion:81}, {name:'Python for Kids',enrolled:60,completion:62}, {name:'3D Printing Basics',enrolled:40,completion:55} ],
+      instructors:[
+        {name:'Arjun Mehta', courses:['Intro to Electronics','Arduino Basics'], students:45, lastActive:'Today', attendance:96},
+        {name:'Neha Patel', courses:['Coding with Scratch','Python for Kids'], students:38, lastActive:'Yesterday', attendance:92},
+        {name:'Karan Joshi', courses:['Physics Lab Experiments'], students:22, lastActive:'2 days ago', attendance:88},
+        {name:'Pooja Iyer', courses:['3D Printing Basics'], students:15, lastActive:'Today', attendance:94} ],
+      studentList:[
+        {name:'Aarav Shah', cls:'Grade 8-A', courses:3, progress:86, lastLogin:'Today'},
+        {name:'Diya Kapoor', cls:'Grade 8-A', courses:3, progress:79, lastLogin:'Today'},
+        {name:'Vihaan Reddy', cls:'Grade 7-B', courses:2, progress:64, lastLogin:'3 days ago'},
+        {name:'Ananya Gupta', cls:'Grade 9-A', courses:4, progress:91, lastLogin:'Yesterday'},
+        {name:'Kabir Nair', cls:'Grade 7-B', courses:2, progress:35, lastLogin:'12 days ago', warn:true},
+        {name:'Isha Verma', cls:'Grade 8-B', courses:3, progress:72, lastLogin:'Today'},
+        {name:'Rohan Desai', cls:'Grade 9-A', courses:3, progress:58, lastLogin:'5 days ago'},
+        {name:'Meera Pillai', cls:'Grade 8-B', courses:2, progress:83, lastLogin:'Yesterday'} ],
+      weeklyActive:[82,88,90,95,101,98,106,110], distribution:[8,14,48,50] },
+
+    { id:'greenvalley', name:'Green Valley Academy', dept:'science', students:85, progress:64, status:'Good',
+      courses:[ {name:'Coding with Scratch',enrolled:80,completion:71}, {name:'Solar Energy Projects',enrolled:60,completion:68}, {name:'Chemistry Fun Lab',enrolled:70,completion:66}, {name:'Space Science 101',enrolled:55,completion:62}, {name:'Python for Kids',enrolled:30,completion:40} ],
+      instructors:[
+        {name:'Arjun Mehta', courses:['Solar Energy Projects'], students:28, lastActive:'Today', attendance:96},
+        {name:'Sneha Kulkarni', courses:['Chemistry Fun Lab','Space Science 101'], students:34, lastActive:'Yesterday', attendance:91},
+        {name:'Rahul Bhatt', courses:['Coding with Scratch','Python for Kids'], students:23, lastActive:'Today', attendance:89} ],
+      studentList:[
+        {name:'Tanya Bose', cls:'Grade 7-A', courses:3, progress:70, lastLogin:'Today'},
+        {name:'Aditya Jain', cls:'Grade 8-A', courses:2, progress:61, lastLogin:'Yesterday'},
+        {name:'Sara Khan', cls:'Grade 9-B', courses:3, progress:75, lastLogin:'Today'},
+        {name:'Nikhil Rao', cls:'Grade 7-B', courses:2, progress:48, lastLogin:'4 days ago'},
+        {name:'Riddhi Shah', cls:'Grade 8-B', courses:3, progress:66, lastLogin:'Yesterday'} ],
+      weeklyActive:[55,58,60,62,64,66,68,70], distribution:[6,16,33,30] },
+
+    { id:'lakeview', name:'Lakeview High School', dept:'science', students:60, progress:48, status:'Needs attention',
+      courses:[ {name:'Intro to Electronics',enrolled:50,completion:52}, {name:'Physics Lab Experiments',enrolled:45,completion:47}, {name:'Space Science 101',enrolled:40,completion:44}, {name:'Solar Energy Projects',enrolled:35,completion:49} ],
+      instructors:[
+        {name:'Farhan Ali', courses:['Intro to Electronics','Physics Lab Experiments'], students:32, lastActive:'6 days ago', attendance:71},
+        {name:'Priya Menon', courses:['Space Science 101','Solar Energy Projects'], students:28, lastActive:'3 days ago', attendance:78} ],
+      studentList:[
+        {name:'Yash Patil', cls:'Grade 9-A', courses:2, progress:42, lastLogin:'9 days ago', warn:true},
+        {name:'Kavya Iyer', cls:'Grade 8-A', courses:3, progress:55, lastLogin:'Yesterday'},
+        {name:'Harsh Malhotra', cls:'Grade 7-A', courses:2, progress:38, lastLogin:'14 days ago', warn:true},
+        {name:'Simran Kaur', cls:'Grade 9-B', courses:2, progress:51, lastLogin:'3 days ago'},
+        {name:'Dev Chauhan', cls:'Grade 8-B', courses:3, progress:47, lastLogin:'6 days ago'} ],
+      weeklyActive:[40,38,36,37,35,34,33,32], distribution:[10,18,20,12] },
+
+    { id:'technova', name:'TechNova Institute', dept:'robotics', students:90, progress:81, status:'Good',
+      courses:[ {name:'Robotics Fundamentals',enrolled:88,completion:86}, {name:'Line Follower Bot',enrolled:70,completion:82}, {name:'IoT with ESP32',enrolled:55,completion:76}, {name:'AI for Young Minds',enrolled:60,completion:79} ],
+      instructors:[
+        {name:'Sahil Khan', courses:['Robotics Fundamentals'], students:30, lastActive:'Today', attendance:93},
+        {name:'Aditi Rao', courses:['Line Follower Bot','IoT with ESP32'], students:35, lastActive:'Today', attendance:95},
+        {name:'Manish Tiwari', courses:['AI for Young Minds'], students:25, lastActive:'Yesterday', attendance:90} ],
+      studentList:[
+        {name:'Arnav Kulkarni', cls:'Grade 9-A', courses:3, progress:88, lastLogin:'Today'},
+        {name:'Pari Sethi', cls:'Grade 8-A', courses:2, progress:84, lastLogin:'Today'},
+        {name:'Reyansh Gill', cls:'Grade 10-A', courses:3, progress:79, lastLogin:'Yesterday'},
+        {name:'Myra Dutta', cls:'Grade 9-B', courses:2, progress:76, lastLogin:'2 days ago'},
+        {name:'Shaurya Vyas', cls:'Grade 8-B', courses:2, progress:81, lastLogin:'Today'} ],
+      weeklyActive:[70,72,75,78,80,82,85,87], distribution:[3,8,30,49] },
+
+    { id:'brightminds', name:'Bright Minds School', dept:'robotics', students:55, progress:58, status:'Good',
+      courses:[ {name:'Robotics Fundamentals',enrolled:52,completion:62}, {name:'Drone Basics',enrolled:40,completion:55}, {name:'Python for Kids',enrolled:35,completion:57} ],
+      instructors:[
+        {name:'Deepa Nair', courses:['Robotics Fundamentals','Drone Basics'], students:30, lastActive:'Yesterday', attendance:87},
+        {name:'Varun Saxena', courses:['Python for Kids'], students:25, lastActive:'2 days ago', attendance:85} ],
+      studentList:[
+        {name:'Aanya Mishra', cls:'Grade 7-A', courses:2, progress:60, lastLogin:'Yesterday'},
+        {name:'Krish Agarwal', cls:'Grade 8-A', courses:2, progress:54, lastLogin:'3 days ago'},
+        {name:'Navya Pandey', cls:'Grade 7-B', courses:1, progress:49, lastLogin:'5 days ago'},
+        {name:'Atharv Kale', cls:'Grade 8-B', courses:2, progress:63, lastLogin:'Today'},
+        {name:'Zara Qureshi', cls:'Grade 7-A', courses:2, progress:58, lastLogin:'Yesterday'} ],
+      weeklyActive:[38,40,41,43,44,45,47,48], distribution:[5,14,20,16] },
+
+    { id:'canvas', name:'Canvas Creative School', dept:'arts', students:70, progress:66, status:'Good',
+      courses:[ {name:'Drawing & Sketching',enrolled:65,completion:70}, {name:'Digital Art Basics',enrolled:50,completion:64}, {name:'Clay Modelling',enrolled:40,completion:62}, {name:'Music & Rhythm',enrolled:55,completion:68} ],
+      instructors:[
+        {name:'Lata Desai', courses:['Drawing & Sketching','Clay Modelling'], students:25, lastActive:'Today', attendance:90},
+        {name:'Omkar Pawar', courses:['Digital Art Basics'], students:22, lastActive:'Yesterday', attendance:88},
+        {name:'Shruti Menon', courses:['Music & Rhythm'], students:23, lastActive:'Today', attendance:92} ],
+      studentList:[
+        {name:'Ira Banerjee', cls:'Grade 6-A', courses:3, progress:71, lastLogin:'Today'},
+        {name:'Veer Thakur', cls:'Grade 7-A', courses:2, progress:62, lastLogin:'2 days ago'},
+        {name:'Mahi Rathod', cls:'Grade 6-B', courses:2, progress:68, lastLogin:'Yesterday'},
+        {name:'Ayaan Siddiqui', cls:'Grade 7-B', courses:3, progress:64, lastLogin:'Today'},
+        {name:'Tara Fernandes', cls:'Grade 8-A', courses:2, progress:66, lastLogin:'Yesterday'} ],
+      weeklyActive:[48,50,52,53,55,57,58,60], distribution:[4,12,30,24] },
+
+    { id:'riverside', name:'Riverside School', dept:null, students:40, progress:null, status:'Unlinked',
+      courses:[],
+      instructors:[
+        {name:'Gaurav Singh', courses:[], students:20, lastActive:'4 days ago', attendance:80},
+        {name:'Nisha Bhat', courses:[], students:20, lastActive:'1 week ago', attendance:76} ],
+      studentList:[
+        {name:'Rhea Das', cls:'Grade 7-A', courses:0, progress:null, lastLogin:'4 days ago'},
+        {name:'Kunal Yadav', cls:'Grade 7-A', courses:0, progress:null, lastLogin:'1 week ago'},
+        {name:'Sia Bhatia', cls:'Grade 8-A', courses:0, progress:null, lastLogin:'5 days ago'},
+        {name:'Laksh Goyal', cls:'Grade 8-B', courses:0, progress:null, lastLogin:'2 weeks ago'} ],
+      weeklyActive:[], distribution:[] }
+  ],
+
+  // Full detail for one student; other students get believable generated detail.
+  studentDetails: {
+    'sunrise/aarav': {
+      courses:[ {name:'Intro to Electronics',progress:92}, {name:'Coding with Scratch',progress:88}, {name:'Arduino Basics',progress:78} ],
+      quizzes:[ {name:'Electronics Quiz 1',score:9,outOf:10}, {name:'Scratch Quiz 2',score:8,outOf:10}, {name:'Arduino Quiz 1',score:7,outOf:10} ],
+      attendance:94, certificates:['Coding with Scratch'], badges:['Fast Learner','Circuit Star'] }
+  },
+
+  // Newest first
+  activity: [
+    { when:'Today 10:42',     who:'Riya Sharma', text:'assigned "Python for Kids" to Green Valley Academy', dept:'science' },
+    { when:'Yesterday 16:05', who:'Vikram Rao',  text:'added instructor "Sahil Khan" to TechNova Institute', dept:'robotics' },
+    { when:'26 Nov 11:20',    who:'Admin User',  text:'assigned Riya Sharma as Manager of West Zone Robotics', dept:'robotics' }
+  ]
+};
+
+/* ===================================================================== */
+const COLORS = {
+  blue:  { dot:'🔵', hex:'#3b82f6', stripe:'bg-blue-500',    soft:'bg-blue-50',    border:'border-blue-200',    text:'text-blue-900',    chip:'bg-blue-100 text-blue-800' },
+  green: { dot:'🟢', hex:'#10b981', stripe:'bg-emerald-500', soft:'bg-emerald-50', border:'border-emerald-200', text:'text-emerald-900', chip:'bg-emerald-100 text-emerald-800' },
+  red:   { dot:'🔴', hex:'#ef4444', stripe:'bg-rose-500',    soft:'bg-rose-50',    border:'border-rose-200',    text:'text-rose-900',    chip:'bg-rose-100 text-rose-800' }
+};
+const INDIGO = '#4f46e5', INDIGO_LIGHT = '#a5b4fc', AMBER = '#f59e0b';
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clone = o => JSON.parse(JSON.stringify(o));
+const sum = a => a.reduce((x, y) => x + y, 0);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const sid = name => name.split(' ')[0].toLowerCase();
+
+let db = clone(DATA);
+const state = { persona:'riya', charts:[], renderedHash:null, activityFilter:'all', tour:{ active:false, step:0 } };
+
+/* ---------- data helpers ---------- */
+const me = () => db.users[state.persona];
+const isAdmin = () => me().role === 'Super Admin';
+const dept = id => db.departments.find(d => d.id === id);
+const inst = id => db.institutes.find(i => i.id === id);
+const instsOf = deptId => db.institutes.filter(i => i.dept === deptId);
+const deptsOfManager = uid => db.departments.filter(d => d.managers.includes(uid)).map(d => d.id);
+const myDeptIds = () => isAdmin() ? db.departments.map(d => d.id) : deptsOfManager(state.persona);
+const canSee = deptId => myDeptIds().includes(deptId);
+const homeRoute = () => isAdmin() ? '#/admin/departments' : '#/org';
+const rootCrumb = () => isAdmin() ? ['All Departments', '#/admin/departments'] : ['My Departments', '#/org'];
+
+function countInstructors(insts) {
+  const m = new Map();
+  insts.forEach(i => i.instructors.forEach(x => m.set(x.name, (m.get(x.name) || 0) + 1)));
+  return m;
+}
+function deptStats(id) {
+  const insts = instsOf(id);
+  const names = countInstructors(insts);
+  const courses = new Set(); insts.forEach(i => i.courses.forEach(c => courses.add(c.name)));
+  return {
+    institutes: insts.length, instructors: names.size, students: sum(insts.map(i => i.students)),
+    courses: courses.size, progress: dept(id).avgProgress,
+    shared: [...names].filter(([, c]) => c > 1).map(([n]) => n), rawInstructors: sum(insts.map(i => i.instructors.length))
+  };
+}
+function portfolio(ids) {
+  const insts = db.institutes.filter(i => ids.includes(i.dept));
+  return { departments: ids.length, institutes: insts.length, instructors: countInstructors(insts).size, students: sum(insts.map(i => i.students)) };
+}
+function studentDetail(i, s) {
+  const key = `${i.id}/${sid(s.name)}`;
+  if (db.studentDetails[key]) return db.studentDetails[key];
+  if (s.progress == null) return { courses:[], quizzes:[], attendance:null, certificates:[], badges:[] };
+  const offs = [6, -4, 2, -7];
+  const courses = i.courses.slice(0, s.courses).map((c, k) => ({ name:c.name, progress: Math.max(5, Math.min(99, s.progress + offs[k % 4])) }));
+  const quizzes = courses.map((c, k) => ({ name:`${c.name.split(' ').slice(0, 2).join(' ')} Quiz ${k + 1}`, score: Math.max(3, Math.min(10, Math.round(c.progress / 10))), outOf:10 }));
+  return { courses, quizzes, attendance: Math.min(98, 58 + Math.round(s.progress * 0.42)),
+    certificates: courses.filter(c => c.progress >= 85).map(c => c.name),
+    badges: s.progress >= 85 ? ['Fast Learner'] : s.progress >= 70 ? ['Consistent Learner'] : [] };
+}
+function nowStamp() { const d = new Date(); return `Today ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; }
+function log(text, deptId) { db.activity.unshift({ when: nowStamp(), who: me().name, text, dept: deptId, fresh: true }); }
+
+/* ---------- small UI pieces ---------- */
+function progressBar(p, opts = {}) {
+  if (p == null) return `<span class="text-slate-400">—</span>`;
+  const color = opts.warn ? 'bg-amber-500' : 'bg-indigo-500';
+  return `<div class="flex items-center gap-2 ${opts.wide ? 'w-full' : 'min-w-[120px]'}"><div class="flex-1 h-2 rounded-full bg-slate-100 overflow-hidden"><div class="h-full ${color} rounded-full" style="width:${p}%"></div></div><span class="text-xs font-semibold text-slate-600 w-9 text-right">${p}%</span></div>`;
+}
+function statusPill(s) {
+  const map = { 'Good':'bg-emerald-50 text-emerald-700 ring-emerald-200', 'Needs attention':'bg-amber-50 text-amber-700 ring-amber-200', 'Newly linked':'bg-indigo-50 text-indigo-700 ring-indigo-200', 'Unlinked':'bg-slate-100 text-slate-600 ring-slate-200' };
+  return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ring-1 ${map[s] || map.Unlinked}">${s === 'Needs attention' ? '⚠ ' : ''}${s}</span>`;
+}
+function kpi(label, value, o = {}) {
+  return `<div class="card p-5" ${o.tour ? `data-tour="${o.tour}"` : ''}>
+    <div class="text-sm text-slate-500 flex items-center gap-1.5">${label}${o.info || ''}</div>
+    <div class="mt-2 text-3xl font-bold text-slate-900 tracking-tight">${value}</div>
+    ${o.sub ? `<div class="text-xs text-slate-400 mt-1">${o.sub}</div>` : ''}</div>`;
+}
+function infoTip(text, id) { return `<span class="tip-wrap"><span class="info-dot">ⓘ</span><span class="tip" ${id ? `id="${id}"` : ''}>${esc(text)}</span></span>`; }
+function avatar(initials, size = 'w-9 h-9 text-sm') { return `<span class="${size} rounded-full bg-indigo-100 text-indigo-700 font-bold inline-flex items-center justify-center shrink-0">${initials}</span>`; }
+function initialsOf(name) { return name.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase(); }
+function deptChip(d) { const c = COLORS[d.color]; return `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold ${c.chip}"><span class="w-1.5 h-1.5 rounded-full" style="background:${c.hex}"></span>${esc(d.short)}</span>`; }
+function sectionTitle(t, sub, right = '') { return `<div class="flex items-end justify-between gap-4 mb-4"><div><h2 class="text-lg font-semibold text-slate-900">${t}</h2>${sub ? `<p class="text-sm text-slate-500 mt-0.5">${sub}</p>` : ''}</div>${right}</div>`; }
+function chartBox(id, title, sub, h = 'h-64') { return `<div class="card p-5"><div class="mb-3"><div class="font-semibold text-slate-900">${title}</div>${sub ? `<div class="text-xs text-slate-500">${sub}</div>` : ''}</div><div class="relative ${h}"><canvas id="${id}"></canvas></div></div>`; }
+
+/* ---------- charts ---------- */
+function mkChart(id, cfg) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  if (!window.Chart) { el.parentElement.innerHTML = '<div class="h-full flex items-center justify-center text-sm text-slate-400">Chart unavailable offline</div>'; return; }
+  cfg.options = Object.assign({ responsive:true, maintainAspectRatio:false, animation:{ duration:400 } }, cfg.options || {});
+  state.charts.push(new Chart(el, cfg));
+}
+function destroyCharts() { state.charts.forEach(c => c.destroy()); state.charts = []; }
+if (window.Chart) { Chart.defaults.font.family = getComputedStyle(document.body).fontFamily; Chart.defaults.color = '#64748b'; Chart.defaults.borderColor = '#f1f5f9'; }
+
+/* =====================================================================
+   SCREENS — each returns { crumbs, bannerDept, html, mount }
+   ===================================================================== */
+function screenManagerHome() {
+  const ids = myDeptIds(), pf = portfolio(ids), u = me();
+  const cards = ids.map(id => {
+    const d = dept(id), s = deptStats(id), c = COLORS[d.color];
+    return `<div class="card overflow-hidden flex fade-in">
+      <div class="w-2 ${c.stripe}"></div>
+      <div class="p-6 flex-1">
+        <div class="flex items-start justify-between gap-3">
+          <div><div class="text-xs font-semibold uppercase tracking-wide text-slate-400">Department</div>
+          <h3 class="text-lg font-semibold mt-0.5">${esc(d.name)}</h3></div>
+          <a href="#/org/dept/${d.id}" class="btn btn-primary">Open →</a>
+        </div>
+        <div class="grid grid-cols-3 gap-4 mt-5">
+          <div><div class="text-2xl font-bold">${s.institutes}</div><div class="text-xs text-slate-500">Institutes</div></div>
+          <div><div class="text-2xl font-bold">${s.instructors}</div><div class="text-xs text-slate-500">Instructors</div></div>
+          <div><div class="text-2xl font-bold">${s.students}</div><div class="text-xs text-slate-500">Students</div></div>
+        </div>
+        <div class="mt-5"><div class="text-xs text-slate-500 mb-1.5">Average progress</div>${progressBar(s.progress, { wide:true })}</div>
+        <div class="mt-4 text-xs text-slate-400">Managers: ${d.managers.map(m => esc(db.users[m].name)).join(', ')}</div>
+      </div></div>`;
+  }).join('');
+  return {
+    crumbs: null,
+    html: `
+      <div class="mb-8">
+        <h1 class="text-2xl font-bold tracking-tight">Good morning, ${esc(u.first)} 👋</h1>
+        <p class="text-slate-500 mt-1">You look after ${plural(ids.length, 'department')}.</p>
+      </div>
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8" data-tour="portfolio">
+        ${kpi('Departments', pf.departments)}${kpi('Institutes', pf.institutes)}${kpi('Instructors', pf.instructors, { sub:'Shared staff counted once' })}${kpi('Students', pf.students)}
+      </div>
+      <div data-tour="dept-area" class="rounded-2xl">
+        ${sectionTitle('My departments', 'Open a department to see its institutes, people and progress.')}
+        ${ids.length ? `<div class="grid md:grid-cols-2 gap-5">${cards}</div>` :
+          `<div class="card p-10 text-center text-slate-500">No departments are assigned to you yet. Ask your Super Admin.</div>`}
+        <p class="text-xs text-slate-400 mt-4 flex items-center gap-1.5">🔒 You only see departments assigned to you by the Super Admin.</p>
+      </div>
+      <div class="mt-10 pt-5 border-t border-slate-200 text-xs text-slate-400">
+        <a href="#/org/dept/arts" data-tour="arts-link" class="text-indigo-500 hover:underline">Try opening South Zone Arts (demo)</a>
+      </div>`
+  };
+}
+
+function screenAdminDepartments() {
+  const ids = db.departments.map(d => d.id), pf = portfolio(ids);
+  const unlinked = db.institutes.filter(i => !i.dept);
+  const cards = db.departments.map(d => {
+    const s = deptStats(d.id), c = COLORS[d.color];
+    return `<div class="card overflow-hidden flex"><div class="w-2 ${c.stripe}"></div><div class="p-6 flex-1">
+      <div class="flex items-start justify-between gap-3"><h3 class="text-lg font-semibold">${esc(d.name)}</h3><a href="#/org/dept/${d.id}" class="btn btn-ghost">Open →</a></div>
+      <div class="grid grid-cols-3 gap-4 mt-4">
+        <div><div class="text-2xl font-bold">${s.institutes}</div><div class="text-xs text-slate-500">Institutes</div></div>
+        <div><div class="text-2xl font-bold">${s.instructors}</div><div class="text-xs text-slate-500">Instructors</div></div>
+        <div><div class="text-2xl font-bold">${s.students}</div><div class="text-xs text-slate-500">Students</div></div></div>
+      <div class="mt-4">${progressBar(s.progress, { wide:true })}</div>
+      <div class="mt-4 text-sm"><span class="text-slate-500">Managers:</span> ${d.managers.length ? d.managers.map(m => `<span class="font-medium">${esc(db.users[m].name)}</span>`).join(', ') : '<span class="text-slate-400 italic">No manager yet</span>'}</div>
+    </div></div>`;
+  }).join('');
+  return {
+    crumbs: null,
+    html: `
+      <div class="mb-8 flex items-end justify-between gap-4 flex-wrap">
+        <div><h1 class="text-2xl font-bold tracking-tight">Good morning, Admin 👋</h1><p class="text-slate-500 mt-1">As Super Admin you can see all ${db.departments.length} departments.</p></div>
+        <a href="#/admin/managers" class="btn btn-primary">👥 Manage Managers</a>
+      </div>
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">${kpi('Departments', pf.departments)}${kpi('Institutes', pf.institutes, { sub: unlinked.length ? `+ ${unlinked.length} unlinked` : '' })}${kpi('Instructors', pf.instructors)}${kpi('Students', pf.students)}</div>
+      ${sectionTitle('All departments', 'Super Admin view: every department, including ones with no Manager.')}
+      <div class="grid md:grid-cols-2 xl:grid-cols-3 gap-5">${cards}</div>
+      ${unlinked.length ? `<p class="text-sm text-slate-500 mt-6">Unlinked institutes: ${unlinked.map(i => `<span class="font-medium">${esc(i.name)}</span>`).join(', ')}</p>` : ''}`
+  };
+}
+
+function screenDept(id) {
+  const d = dept(id), s = deptStats(id), insts = instsOf(id);
+  const sharedTxt = s.shared.length === 1 ? `${s.shared[0]} teaches at 2 institutes and is counted once.` :
+    s.shared.length > 1 ? `${s.shared.join(', ')} teach at more than one institute and are counted once each.` : '';
+  const rows = insts.map(i => `
+    <tr class="clickable" data-tour="inst-row-${i.id}" onclick="go('#/org/dept/${id}/inst/${i.id}')">
+      <td><div class="font-semibold text-slate-900">${esc(i.name)}</div></td>
+      <td>${i.instructors.length}</td><td>${i.students}</td><td>${i.courses.length}</td>
+      <td class="w-48">${progressBar(i.progress, { warn: i.status === 'Needs attention' })}</td>
+      <td>${statusPill(i.status)}</td>
+      <td class="text-right"><a href="#/org/dept/${id}/inst/${i.id}" class="text-indigo-600 font-semibold hover:underline" onclick="event.stopPropagation()">Open →</a></td>
+    </tr>`).join('');
+  return {
+    crumbs: [rootCrumb(), [d.short]], bannerDept: id,
+    html: `
+      <div class="flex items-start justify-between gap-4 mb-6 flex-wrap">
+        <div><div class="flex items-center gap-2">${deptChip(d)}</div>
+          <h1 class="text-2xl font-bold tracking-tight mt-2">${esc(d.name)}</h1>
+          <p class="text-sm text-slate-500 mt-1">Managers: ${d.managers.length ? d.managers.map(m => esc(db.users[m].name)).join(', ') : 'none'}</p></div>
+        <div class="flex gap-2 flex-wrap" data-tour="dept-actions">
+          <button class="btn btn-ghost" onclick="openLinkInstitute('${id}')">+ Link institute</button>
+          <button class="btn btn-primary" onclick="openAssignCourse('${id}')">Assign course to institute</button>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4 mb-6" data-tour="dept-kpis">
+        ${kpi('Total institutes', s.institutes)}
+        ${kpi('Instructors', s.instructors, { tour:'kpi-instructors', info: sharedTxt ? infoTip(sharedTxt, 'tip-instructors') : '', sub: sharedTxt ? `${s.rawInstructors} across schools, ${s.rawInstructors - s.instructors} shared` : '' })}
+        ${kpi('Students', s.students)}${kpi('Courses', s.courses, { sub:'Unique courses' })}${kpi('Avg progress', s.progress + '%')}
+      </div>
+      <div class="grid lg:grid-cols-2 gap-5 mb-6">
+        ${chartBox('chart-trend', 'Active students & course completions', 'Last 6 months')}
+        <div data-tour="chart-progress">${chartBox('chart-progress', 'Average progress by institute', 'Amber = needs attention')}</div>
+      </div>
+      <div class="card overflow-hidden" data-tour="inst-table">
+        <div class="px-5 py-4 flex items-center justify-between"><div class="font-semibold">Institutes in this department</div><span class="text-xs text-slate-400">${plural(insts.length, 'institute')}</span></div>
+        <div class="overflow-x-auto"><table class="data"><thead><tr><th>Institute</th><th>Instructors</th><th>Students</th><th>Courses</th><th>Progress</th><th>Status</th><th></th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="7" class="text-center text-slate-400 py-8">No institutes linked yet.</td></tr>`}</tbody></table></div>
+      </div>`,
+    mount() {
+      mkChart('chart-trend', { type:'line', data:{ labels: db.trendMonths, datasets:[
+        { label:'Active students', data:d.trend.active, borderColor:INDIGO, backgroundColor:'rgba(79,70,229,.08)', fill:true, tension:.35, pointRadius:3 },
+        { label:'Course completions', data:d.trend.completions, borderColor:INDIGO_LIGHT, backgroundColor:INDIGO_LIGHT, tension:.35, pointRadius:3, borderDash:[5, 4] } ] },
+        options:{ plugins:{ legend:{ position:'bottom', labels:{ usePointStyle:true, boxWidth:8 } } }, scales:{ y:{ beginAtZero:true } } } });
+      const withP = insts.filter(i => i.progress != null);
+      mkChart('chart-progress', { type:'bar', data:{ labels: withP.map(i => i.status === 'Needs attention' ? [i.name, '⚠ Needs attention'] : i.name),
+        datasets:[{ label:'Avg progress', data: withP.map(i => i.progress), backgroundColor: withP.map(i => i.status === 'Needs attention' ? AMBER : INDIGO), borderRadius:8, maxBarThickness:56 }] },
+        options:{ plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ label: c => ` ${c.raw}% average progress` } } }, scales:{ y:{ beginAtZero:true, max:100, ticks:{ callback:v => v + '%' } }, x:{ ticks:{ color: ctx => withP[ctx.index] && withP[ctx.index].status === 'Needs attention' ? '#b45309' : '#64748b' } } } } });
+    }
+  };
+}
+
+const TABS = [['overview', 'Overview'], ['instructors', 'Instructors'], ['students', 'Students'], ['courses', 'Courses']];
+function screenInstitute(deptId, instId, tab) {
+  const d = dept(deptId), i = inst(instId);
+  const base = `#/org/dept/${deptId}/inst/${instId}`;
+  const enrol = sum(i.courses.map(c => c.enrolled));
+  const tabLabel = (TABS.find(t => t[0] === tab) || TABS[0])[1];
+  const crumbs = [rootCrumb(), [d.short, `#/org/dept/${deptId}`], [i.name, tab === 'overview' ? null : base]];
+  if (tab !== 'overview') crumbs.push([tabLabel]);
+  let body = '';
+  if (tab === 'overview') {
+    body = i.weeklyActive.length ? `<div class="grid lg:grid-cols-3 gap-5">
+        <div class="lg:col-span-2">${chartBox('chart-weekly', 'Weekly active students', 'Last 8 weeks')}</div>
+        ${chartBox('chart-dist', 'Progress distribution', `${i.students} students by average progress`)}</div>` :
+      `<div class="card p-10 text-center text-slate-500">No course activity yet. Assign a course to get ${esc(i.name)} started.</div>`;
+  } else if (tab === 'instructors') {
+    body = `<div class="card overflow-hidden"><div class="overflow-x-auto"><table class="data"><thead><tr><th>Name</th><th>Courses taught</th><th>Students</th><th>Last active</th><th>Attendance logged</th></tr></thead><tbody>
+      ${i.instructors.map(x => {
+        const also = db.institutes.filter(o => o.id !== i.id && o.dept && o.instructors.some(y => y.name === x.name)).map(o => o.name);
+        return `<tr><td><div class="flex items-center gap-3">${avatar(initialsOf(x.name), 'w-8 h-8 text-xs')}<div><div class="font-semibold">${esc(x.name)}</div>${also.length ? `<div class="text-xs text-indigo-600">also at ${also.map(esc).join(', ')}</div>` : ''}${x.isNew ? '<div class="text-xs text-emerald-600 font-semibold">Just added</div>' : ''}</div></div></td>
+          <td>${x.courses.length ? x.courses.map(c => `<span class="inline-block bg-slate-100 text-slate-700 rounded-md px-2 py-0.5 text-xs mr-1 mb-1">${esc(c)}</span>`).join('') : '<span class="text-slate-400">—</span>'}</td>
+          <td>${x.students}</td><td>${esc(x.lastActive)}</td><td>${x.attendance == null ? '<span class="text-slate-400">—</span>' : x.attendance + '%'}</td></tr>`;
+      }).join('')}</tbody></table></div>
+      <div class="px-5 py-3 text-xs text-slate-400 border-t border-slate-100">Showing ${i.instructors.length} of ${i.instructors.length}</div></div>`;
+  } else if (tab === 'students') {
+    body = `<div class="card overflow-hidden" data-tour="students-table"><div class="overflow-x-auto"><table class="data"><thead><tr><th>Name</th><th>Class</th><th>Courses</th><th>Avg progress</th><th>Last login</th><th></th></tr></thead><tbody>
+      ${i.studentList.map(s => `<tr class="clickable" data-tour="student-${sid(s.name)}" onclick="go('${base}/student/${sid(s.name)}')">
+        <td><div class="flex items-center gap-3">${avatar(initialsOf(s.name), 'w-8 h-8 text-xs')}<span class="font-semibold text-slate-900">${esc(s.name)}</span></div></td>
+        <td>${esc(s.cls)}</td><td>${s.courses}</td><td class="w-48">${progressBar(s.progress, { warn: s.progress != null && s.progress < 40 })}</td>
+        <td class="${s.warn ? 'text-amber-600 font-semibold' : ''}">${esc(s.lastLogin)}${s.warn ? ' ⚠' : ''}</td>
+        <td class="text-right text-indigo-600 font-semibold">View →</td></tr>`).join('')}
+      </tbody></table></div><div class="px-5 py-3 text-xs text-slate-400 border-t border-slate-100">Showing ${i.studentList.length} of ${i.students}</div></div>`;
+  } else {
+    body = `<div class="card overflow-hidden"><div class="overflow-x-auto"><table class="data"><thead><tr><th>Course</th><th>Enrolled</th><th>Avg completion</th></tr></thead><tbody>
+      ${i.courses.map(c => `<tr><td class="font-semibold">${esc(c.name)} ${c.isNew ? '<span class="ml-2 text-xs bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 rounded-full px-2 py-0.5">Just assigned</span>' : ''}</td><td>${c.enrolled}</td><td class="w-64">${c.isNew ? '<span class="text-slate-400 text-xs">Not started yet</span>' : progressBar(c.completion)}</td></tr>`).join('') ||
+        `<tr><td colspan="3" class="text-center text-slate-400 py-8">No courses assigned yet. Use “+ Assign course”.</td></tr>`}
+      </tbody></table></div><div class="px-5 py-3 text-xs text-slate-400 border-t border-slate-100">Showing ${i.courses.length} of ${i.courses.length}</div></div>`;
+  }
+  return {
+    crumbs, bannerDept: deptId,
+    html: `
+      <div class="flex items-start justify-between gap-4 mb-6 flex-wrap">
+        <div><div class="flex items-center gap-2">${deptChip(d)} ${statusPill(i.status)}</div>
+          <h1 class="text-2xl font-bold tracking-tight mt-2">${esc(i.name)}</h1>
+          <p class="text-sm text-slate-500 mt-1">Institute in ${esc(d.name)}</p></div>
+        <div class="flex gap-2 flex-wrap" data-tour="inst-actions">
+          <button class="btn btn-ghost" onclick="openAddInstructor('${deptId}','${instId}')">+ Add instructor</button>
+          <button class="btn btn-primary" data-tour="assign-btn" onclick="openAssignCourse('${deptId}','${instId}')">+ Assign course</button>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4 mb-6">
+        ${kpi('Students', i.students)}${kpi('Instructors', i.instructors.length, { tour:'kpi-inst-instructors' })}${kpi('Courses', i.courses.length, { tour:'kpi-courses' })}${kpi('Enrolments', enrol, { sub:'Student-course enrolments' })}${kpi('Avg progress', i.progress == null ? 'n/a' : i.progress + '%')}
+      </div>
+      <div class="flex gap-1 border-b border-slate-200 mb-5" data-tour="inst-tabs">
+        ${TABS.map(([k, l]) => `<a href="${k === 'overview' ? base : base + '/' + k}" class="px-4 py-2.5 text-sm font-semibold -mb-px border-b-2 ${k === tab ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-500 hover:text-slate-800'}">${l}</a>`).join('')}
+      </div>
+      <div class="fade-in">${body}</div>`,
+    mount() {
+      if (tab !== 'overview' || !i.weeklyActive.length) return;
+      mkChart('chart-weekly', { type:'line', data:{ labels: i.weeklyActive.map((_, k) => `Wk ${k + 1}`), datasets:[{ label:'Active students', data:i.weeklyActive, borderColor:INDIGO, backgroundColor:'rgba(79,70,229,.08)', fill:true, tension:.35, pointRadius:3 }] },
+        options:{ plugins:{ legend:{ display:false } }, scales:{ y:{ beginAtZero:false } } } });
+      mkChart('chart-dist', { type:'doughnut', data:{ labels:['0–25%', '26–50%', '51–75%', '76–100%'], datasets:[{ data:i.distribution, backgroundColor:['#fbbf24', '#c7d2fe', '#818cf8', '#4f46e5'], borderWidth:2, borderColor:'#fff' }] },
+        options:{ cutout:'62%', plugins:{ legend:{ position:'bottom', labels:{ usePointStyle:true, boxWidth:8 } }, tooltip:{ callbacks:{ label: c => ` ${c.label}: ${c.raw} students` } } } } });
+    }
+  };
+}
+
+function screenStudent(deptId, instId, studentId) {
+  const d = dept(deptId), i = inst(instId), s = i.studentList.find(x => sid(x.name) === studentId);
+  const base = `#/org/dept/${deptId}/inst/${instId}`;
+  if (!s) return screenNotFound();
+  const det = studentDetail(i, s);
+  return {
+    crumbs: [rootCrumb(), [d.short, `#/org/dept/${deptId}`], [i.name, base], ['Students', base + '/students'], [s.name]], bannerDept: deptId,
+    html: `
+      <div class="card p-6 mb-6 flex items-center gap-5 flex-wrap" data-tour="student-profile">
+        ${avatar(initialsOf(s.name), 'w-16 h-16 text-xl')}
+        <div class="flex-1 min-w-[200px]"><h1 class="text-2xl font-bold tracking-tight">${esc(s.name)}</h1>
+          <p class="text-sm text-slate-500 mt-1">${esc(s.cls)} · ${esc(i.name)} · ${esc(d.short)}</p>
+          <p class="text-xs mt-1 ${s.warn ? 'text-amber-600 font-semibold' : 'text-slate-400'}">Last login: ${esc(s.lastLogin)}${s.warn ? ' ⚠' : ''}</p></div>
+        <div class="grid grid-cols-3 gap-6 text-center">
+          <div><div class="text-2xl font-bold">${s.progress == null ? 'n/a' : s.progress + '%'}</div><div class="text-xs text-slate-500">Avg progress</div></div>
+          <div><div class="text-2xl font-bold">${det.attendance == null ? 'n/a' : det.attendance + '%'}</div><div class="text-xs text-slate-500">Attendance</div></div>
+          <div><div class="text-2xl font-bold">${det.certificates.length}</div><div class="text-xs text-slate-500">Certificates</div></div>
+        </div>
+      </div>
+      <div class="grid lg:grid-cols-2 gap-5">
+        <div class="card p-6"><div class="font-semibold mb-4">Course progress</div>
+          ${det.courses.length ? det.courses.map(c => `<div class="mb-4"><div class="flex justify-between text-sm mb-1.5"><span class="font-medium">${esc(c.name)}</span></div>${progressBar(c.progress, { wide:true })}</div>`).join('') : '<p class="text-sm text-slate-400">Not enrolled in any course yet.</p>'}
+        </div>
+        <div class="card p-6"><div class="font-semibold mb-4">Quiz scores</div>
+          ${det.quizzes.length ? det.quizzes.map(q => `<div class="flex items-center justify-between py-2.5 border-b border-slate-100 last:border-0"><span class="text-sm">${esc(q.name)}</span>
+            <span class="flex items-center gap-2"><span class="flex gap-0.5">${Array.from({ length:q.outOf }, (_, k) => `<span class="w-2.5 h-2.5 rounded-sm ${k < q.score ? 'bg-indigo-500' : 'bg-slate-200'}"></span>`).join('')}</span><span class="text-sm font-bold w-12 text-right">${q.score}/${q.outOf}</span></span></div>`).join('') : '<p class="text-sm text-slate-400">No quizzes taken yet.</p>'}
+        </div>
+        <div class="card p-6"><div class="font-semibold mb-3">Certificates earned</div>
+          ${det.certificates.length ? det.certificates.map(c => `<div class="flex items-center gap-3 p-3 rounded-xl bg-indigo-50 mb-2"><span class="text-xl">🎓</span><div><div class="text-sm font-semibold">${esc(c)}</div><div class="text-xs text-slate-500">Course completed</div></div></div>`).join('') : '<p class="text-sm text-slate-400">None yet.</p>'}
+        </div>
+        <div class="card p-6"><div class="font-semibold mb-3">Badges</div>
+          <div class="flex flex-wrap gap-2">${det.badges.length ? det.badges.map(b => `<span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-50 text-amber-800 ring-1 ring-amber-200 text-sm font-semibold">🏅 ${esc(b)}</span>`).join('') : '<p class="text-sm text-slate-400">None yet.</p>'}</div>
+        </div>
+      </div>`
+  };
+}
+
+function screenActivity() {
+  const ids = myDeptIds();
+  let rows = db.activity.filter(a => ids.includes(a.dept));
+  if (state.activityFilter !== 'all' && ids.includes(state.activityFilter)) rows = rows.filter(a => a.dept === state.activityFilter);
+  else state.activityFilter = 'all';
+  return {
+    crumbs: [rootCrumb(), ['Activity log']],
+    html: `
+      ${sectionTitle('Activity log', isAdmin() ? 'Every change across all departments.' : 'Every change made in your departments: who, what, where and when.',
+        `<select class="field !w-auto" onchange="state.activityFilter=this.value; render(true)">
+          <option value="all">${isAdmin() ? 'All departments' : 'All my departments'}</option>
+          ${ids.map(id => `<option value="${id}" ${state.activityFilter === id ? 'selected' : ''}>${esc(dept(id).short)}</option>`).join('')}
+        </select>`)}
+      <div class="card overflow-hidden"><div class="overflow-x-auto"><table class="data"><thead><tr><th>Who</th><th>What</th><th>Department</th><th>When</th></tr></thead><tbody>
+        ${rows.map((a, k) => `<tr ${k === 0 ? 'data-tour="activity-first"' : ''} class="${a.fresh ? 'bg-emerald-50/40' : ''}">
+          <td><div class="flex items-center gap-2">${avatar(initialsOf(a.who), 'w-7 h-7 text-[11px]')}<span class="font-semibold">${esc(a.who)}</span></div></td>
+          <td>${esc(a.text)} ${a.fresh ? '<span class="ml-1 text-[10px] font-bold uppercase bg-emerald-100 text-emerald-700 rounded px-1.5 py-0.5">New</span>' : ''}</td>
+          <td>${deptChip(dept(a.dept))}</td><td class="text-slate-500 whitespace-nowrap">${esc(a.when)}</td></tr>`).join('') ||
+          '<tr><td colspan="4" class="text-center text-slate-400 py-8">No activity yet.</td></tr>'}
+      </tbody></table></div></div>`
+  };
+}
+
+function screenAdminManagers() {
+  const managers = Object.values(db.users).filter(u => u.role === 'Manager');
+  return {
+    crumbs: [['Staff'], ['Managers']],
+    html: `
+      ${sectionTitle('Staff › Managers', 'Choose which departments each Manager looks after. Changes apply immediately.')}
+      <div class="card overflow-hidden mb-6" data-tour="managers-table"><div class="overflow-x-auto"><table class="data"><thead><tr><th>Manager</th><th>Departments they look after</th><th>Institutes</th><th></th></tr></thead><tbody>
+        ${managers.map(u => { const ids = deptsOfManager(u.id); return `<tr data-tour="manager-row-${u.id}">
+          <td><div class="flex items-center gap-3">${avatar(u.initials)}<div><div class="font-semibold">${esc(u.name)}</div><div class="text-xs text-slate-400">${esc(u.email)}</div></div></div></td>
+          <td><div class="flex flex-wrap gap-1.5">${ids.length ? ids.map(id => deptChip(dept(id))).join('') : '<span class="text-slate-400 italic text-sm">None</span>'}</div></td>
+          <td>${portfolio(ids).institutes}</td>
+          <td class="text-right"><button class="btn btn-ghost" data-tour="edit-${u.id}" onclick="openEditManager('${u.id}')">✎ Edit departments</button></td></tr>`; }).join('')}
+      </tbody></table></div></div>
+      <div class="card p-5 flex items-start gap-3 bg-indigo-50/60 border-indigo-100"><span class="text-xl">💡</span>
+        <p class="text-sm text-slate-700"><b>Try it:</b> untick or tick a department for Riya, then use the <b>persona switcher</b> at the top to log in as Riya. Her home page changes instantly.</p></div>`
+  };
+}
+
+function screenHowItWorks() {
+  const box = (icon, t, s, cls = 'bg-white') => `<div class="card ${cls} px-5 py-4 text-center min-w-[140px]"><div class="text-2xl">${icon}</div><div class="font-semibold mt-1">${t}</div><div class="text-xs text-slate-500 mt-0.5">${s}</div></div>`;
+  const arrow = l => `<div class="flex flex-col items-center justify-center px-1"><span class="arrow-label">${l}</span><span class="text-2xl text-indigo-400 leading-none">→</span></div>`;
+  return {
+    crumbs: [['How it works']],
+    html: `
+      <h1 class="text-2xl font-bold tracking-tight mb-1">How the Manager role works</h1>
+      <p class="text-slate-500 mb-8">One picture, three rules.</p>
+      <div class="card p-6 mb-8 overflow-x-auto"><div class="flex items-center gap-2 flex-wrap justify-center">
+        ${box('🛡️', 'Super Admin', 'Runs the platform', '!bg-slate-900 !text-white')}${arrow('assigns')}
+        ${box('🧑‍💼', 'Manager', 'e.g. Riya Sharma', '!bg-indigo-600 !text-white')}${arrow('looks after')}
+        ${box('🏢', 'Departments', 'one or more')}${arrow('contain')}
+        ${box('🏫', 'Institutes', 'schools')}${arrow('have')}
+        ${box('👩‍🏫', 'Instructors & Students', 'the people')}
+      </div></div>
+      <div class="grid md:grid-cols-3 gap-5 mb-8">
+        ${[['👀', 'Sees only assigned departments.', 'Departments that aren\'t hers never appear, not even in menus.'],
+           ['✏️', 'Can change anything inside them.', 'Assign courses, add instructors, link institutes, with the same powers as a department user.'],
+           ['📝', 'Every change is logged.', 'Who did what, in which department, and when.']]
+          .map(([i, t, s], k) => `<div class="card p-6"><div class="w-10 h-10 rounded-xl bg-indigo-50 flex items-center justify-center text-xl">${i}</div><div class="text-xs font-bold text-indigo-600 mt-4">RULE ${k + 1}</div><div class="font-semibold text-lg mt-1">${t}</div><p class="text-sm text-slate-500 mt-2">${s}</p></div>`).join('')}
+      </div>
+      ${sectionTitle('Before vs After')}
+      <div class="grid md:grid-cols-2 gap-5">
+        <div class="card p-6"><div class="text-xs font-bold text-slate-400 uppercase tracking-wide">Before</div>
+          <div class="mt-4 space-y-3">
+            <div class="flex gap-3 p-3 rounded-xl bg-slate-50"><span>🛡️</span><div><div class="font-semibold">Super Admin</div><div class="text-sm text-slate-500">Sees everything. Too much access to hand out.</div></div></div>
+            <div class="flex gap-3 p-3 rounded-xl bg-slate-50"><span>🏢</span><div><div class="font-semibold">Department user</div><div class="text-sm text-slate-500">Sees one department only. Someone covering 2 zones needs 2 logins.</div></div></div>
+          </div></div>
+        <div class="card p-6 ring-2 ring-indigo-200"><div class="text-xs font-bold text-indigo-600 uppercase tracking-wide">After</div>
+          <div class="mt-4 space-y-3">
+            <div class="flex gap-3 p-3 rounded-xl bg-indigo-50"><span>🧑‍💼</span><div><div class="font-semibold">Manager</div><div class="text-sm text-slate-600">One login covers several departments, chosen by the Super Admin, and nothing else.</div></div></div>
+            <div class="flex gap-3 p-3 rounded-xl bg-indigo-50"><span>🤝</span><div><div class="font-semibold">Shared departments</div><div class="text-sm text-slate-600">A department can have more than one Manager (e.g. West Zone Robotics: Riya & Vikram).</div></div></div>
+          </div></div>
+      </div>`
+  };
+}
+
+function screenDenied(msg) {
+  return {
+    crumbs: [rootCrumb()],
+    html: `<div class="max-w-lg mx-auto mt-16 card p-10 text-center fade-in" data-tour="denied">
+      <div class="text-5xl">🔒</div>
+      <h1 class="text-xl font-bold mt-4">${msg || 'This department isn\'t assigned to you.'}</h1>
+      <p class="text-slate-500 mt-2">Ask your Super Admin if you need access.</p>
+      <a href="${homeRoute()}" class="btn btn-primary mt-6">Back to my departments</a></div>`
+  };
+}
+function screenNotFound() {
+  return { crumbs: [rootCrumb()], html: `<div class="max-w-lg mx-auto mt-16 card p-10 text-center"><div class="text-5xl">🧭</div><h1 class="text-xl font-bold mt-4">Page not found</h1><a href="${homeRoute()}" class="btn btn-primary mt-6">Go home</a></div>` };
+}
+
+/* =====================================================================
+   ROUTER + LAYOUT
+   ===================================================================== */
+function route() {
+  const p = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+  if (p[0] === 'how-it-works') return screenHowItWorks();
+  if (p[0] === 'admin') {
+    if (!isAdmin()) return screenDenied('This page is for the Super Admin only.');
+    if (p[1] === 'managers') return screenAdminManagers();
+    if (p[1] === 'departments') return screenAdminDepartments();
+    return screenNotFound();
+  }
+  if (p[0] === 'org') {
+    if (p.length === 1) return isAdmin() ? screenAdminDepartments() : screenManagerHome();
+    if (p[1] === 'activity') return screenActivity();
+    if (p[1] === 'dept' && p[2]) {
+      if (!dept(p[2])) return screenNotFound();
+      if (!canSee(p[2])) return screenDenied();
+      if (!p[3]) return screenDept(p[2]);
+      if (p[3] === 'inst' && p[4]) {
+        const i = inst(p[4]);
+        if (!i || i.dept !== p[2]) return screenNotFound();
+        if (p[5] === 'student' && p[6]) return screenStudent(p[2], p[4], p[6]);
+        return screenInstitute(p[2], p[4], TABS.some(t => t[0] === p[5]) ? p[5] : 'overview');
+      }
+    }
+  }
+  return screenNotFound();
+}
+
+function render(force) {
+  if (!location.hash || location.hash === '#' || location.hash === '#/' || (isAdmin() && location.hash === '#/org')) history.replaceState(null, '', homeRoute());
+  state.renderedHash = location.hash;
+  destroyCharts();
+  clearHighlight();
+  const sc = route();
+  renderTopbar(); renderSidebar();
+  // breadcrumbs
+  $('#crumbs').innerHTML = sc.crumbs ? `<nav class="bg-white/70 border-b border-slate-200 px-6 lg:px-8 py-2.5 text-sm" data-tour="crumbs"><div class="max-w-7xl mx-auto flex items-center flex-wrap gap-1.5">
+    ${sc.crumbs.map((c, k) => { const last = k === sc.crumbs.length - 1; const lbl = esc(c[0]);
+      return `${k ? '<span class="text-slate-300">›</span>' : ''}${c[1] && !last ? `<a href="${c[1]}" class="text-indigo-600 hover:underline font-medium">${lbl}</a>` : `<span class="${last ? 'text-slate-800 font-semibold' : 'text-slate-500'}">${lbl}</span>`}`; }).join('')}
+    </div></nav>` : '';
+  // working-in banner
+  if (sc.bannerDept) {
+    const d = dept(sc.bannerDept), c = COLORS[d.color];
+    $('#banner').innerHTML = `<div class="${c.soft} ${c.border} ${c.text} border-b px-6 lg:px-8 py-2.5 text-sm" data-tour="banner"><div class="max-w-7xl mx-auto">${c.dot} You're working in: <b>${esc(d.name)}</b>. Anything you add or change here goes to this department.</div></div>`;
+  } else $('#banner').innerHTML = '';
+  $('#view').innerHTML = sc.html;
+  if (sc.mount) sc.mount();
+  if (!force) window.scrollTo(0, 0);
+}
+
+function go(hash) {
+  if (location.hash !== hash) location.hash = hash;   // pushes history (back button works)
+  render();
+}
+window.addEventListener('hashchange', () => { if (location.hash !== state.renderedHash) render(); });
+
+function renderTopbar() {
+  const u = me();
+  $('#topbar').innerHTML = `
+    <a href="${homeRoute()}" class="flex items-center gap-2.5 mr-2"><span class="w-9 h-9 rounded-xl bg-indigo-600 text-white font-black flex items-center justify-center">S</span><span class="font-bold text-slate-900 text-lg tracking-tight">STEMbotix LMS</span></a>
+    <div class="flex items-center gap-2 ml-4" data-tour="persona">
+      <label class="text-xs font-semibold text-slate-400 uppercase tracking-wide hidden md:block">Viewing as</label>
+      <select id="persona-select" class="field !w-auto !py-1.5 font-semibold" onchange="setPersona(this.value)">
+        <option value="admin" ${state.persona === 'admin' ? 'selected' : ''}>Super Admin (Admin User)</option>
+        <option value="riya" ${state.persona === 'riya' ? 'selected' : ''}>Riya Sharma (Manager)</option>
+        <option value="vikram" ${state.persona === 'vikram' ? 'selected' : ''}>Vikram Rao (Manager)</option>
+      </select>
+    </div>
+    <div class="ml-auto flex items-center gap-3">
+      <div class="text-right leading-tight hidden sm:block"><div class="text-sm font-semibold">${esc(u.name)}</div><div class="text-xs text-slate-400">${u.role}</div></div>
+      ${avatar(u.initials)}
+    </div>`;
+}
+
+function renderSidebar() {
+  const h = location.hash;
+  const item = (href, icon, label, active, extra = '') => `<a href="${href}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium ${active ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-50'} ${extra}">${icon}<span class="truncate">${label}</span></a>`;
+  const deptItems = ids => ids.map(id => { const d = dept(id); return item(`#/org/dept/${id}`, `<span class="w-2 h-2 rounded-full shrink-0" style="background:${COLORS[d.color].hex}"></span>`, esc(d.short), h.startsWith(`#/org/dept/${id}`), 'ml-3 !py-1.5'); }).join('');
+  const ids = myDeptIds();
+  const groups = isAdmin() ? `
+      ${item('#/admin/departments', '🏢', 'All departments', h === '#/admin/departments')}
+      ${deptItems(ids)}
+      <div class="px-3 pt-5 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">Staff</div>
+      ${item('#/admin/managers', '👥', 'Managers', h === '#/admin/managers')}` : `
+      ${item('#/org', '🏠', 'My Departments', h === '#/org')}
+      ${deptItems(ids)}`;
+  $('#sidebar').innerHTML = `<nav class="p-3 space-y-0.5">
+      <div class="px-3 pt-2 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">${isAdmin() ? 'Platform' : 'Manager'}</div>
+      ${groups}
+      <div class="px-3 pt-5 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">General</div>
+      ${item('#/org/activity', '📝', 'Activity log', h === '#/org/activity')}
+      ${item('#/how-it-works', '💡', 'How it works', h === '#/how-it-works')}
+    </nav>
+    <div class="px-6 pt-4"><button onclick="resetDemo()" class="text-xs text-slate-400 hover:text-indigo-600">↺ Reset demo data</button></div>`;
+}
+
+function setPersona(id, navigate = true) {
+  state.persona = id;
+  state.activityFilter = 'all';
+  closeModal();
+  if (navigate) go(homeRoute()); else renderTopbar();
+}
+function resetDemo() { db = clone(DATA); closeModal(); render(true); toast('Demo data reset to the original sample data.'); }
+
+/* =====================================================================
+   MODALS, TOAST, EDIT FLOWS
+   ===================================================================== */
+function openModal({ title, sub, body, saveLabel = 'Save', onSave, tour }) {
+  $('#modal-root').innerHTML = `<div class="fixed inset-0 z-50 flex items-center justify-center p-4 fade-in">
+    <div class="absolute inset-0 bg-slate-900/40" data-close></div>
+    <div class="relative card w-full max-w-lg p-6" ${tour ? `data-tour="${tour}"` : ''}>
+      <div class="flex items-start justify-between gap-4"><div><h3 class="text-lg font-bold">${title}</h3>${sub ? `<p class="text-sm text-slate-500 mt-0.5">${sub}</p>` : ''}</div><button class="text-slate-400 hover:text-slate-700 text-xl leading-none" data-close>×</button></div>
+      <div class="mt-5 space-y-4">${body}</div>
+      <p id="modal-error" class="text-sm text-rose-600 mt-3 hidden"></p>
+      <div class="flex justify-end gap-2 mt-6"><button class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-primary" id="modal-save">${saveLabel}</button></div>
+    </div></div>`;
+  document.querySelectorAll('#modal-root [data-close]').forEach(el => el.onclick = closeModal);
+  $('#modal-save').onclick = async () => {
+    const err = $('#modal-error');
+    const res = onSave();
+    if (typeof res === 'string') { err.textContent = res; err.classList.remove('hidden'); return; }
+    if (typeof res !== 'function') return;
+    const b = $('#modal-save'); b.disabled = true; b.innerHTML = '<span class="inline-block w-4 h-4 border-2 border-white/50 border-t-white rounded-full animate-spin"></span> Saving…';
+    await sleep(650);
+    closeModal(); res();
+  };
+}
+function closeModal() { $('#modal-root').innerHTML = ''; }
+let toastTimer;
+function toast(msg) {
+  $('#toast-root').innerHTML = `<div class="fixed bottom-20 left-1/2 z-[70] toast-in" style="transform:translateX(-50%)"><div class="flex items-center gap-3 bg-slate-900 text-white text-sm px-5 py-3 rounded-xl shadow-xl"><span class="w-6 h-6 rounded-full bg-emerald-500 flex items-center justify-center text-xs">✓</span>${esc(msg)}</div></div>`;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast-root').innerHTML = '', 4200);
+}
+const deptOptions = (ids, sel) => ids.map(id => `<option value="${id}" ${id === sel ? 'selected' : ''}>${esc(dept(id).name)}</option>`).join('');
+const label = (t, inner, help) => `<label class="block"><span class="text-sm font-semibold text-slate-700">${t}</span><div class="mt-1.5">${inner}</div>${help ? `<span class="text-xs text-slate-500 mt-1 block">${help}</span>` : ''}</label>`;
+
+/* --- E1: Assign course --- */
+function assignCourse(instId, course) {
+  const i = inst(instId);
+  if (!i || i.courses.some(c => c.name === course)) return false;
+  i.courses.push({ name:course, enrolled:0, completion:0, isNew:true });
+  log(`assigned ${course} to ${i.name}`, i.dept);
+  render(true);
+  toast(`${course} assigned to ${i.name}`);
+  return true;
+}
+function openAssignCourse(deptId, instId) {
+  const insts = instsOf(deptId);
+  const pre = instId || (insts.find(i => i.id === 'lakeview') ? 'lakeview' : insts[0] && insts[0].id);
+  const courseOpts = iid => {
+    const have = inst(iid).courses.map(c => c.name);
+    const avail = dept(deptId).courses.filter(c => !have.includes(c));
+    return avail.length ? avail.map(c => `<option ${c === 'Arduino Basics' ? 'selected' : ''}>${esc(c)}</option>`).join('') : '<option value="">All department courses already assigned</option>';
+  };
+  openModal({
+    title:'Assign course', sub:`From the ${esc(dept(deptId).short)} course catalogue`, saveLabel:'Assign course', tour:'assign-modal',
+    body: label('Institute', `<select id="f-inst" class="field">${insts.map(i => `<option value="${i.id}" ${i.id === pre ? 'selected' : ''}>${esc(i.name)} (${i.courses.length} courses)</option>`).join('')}</select>`) +
+          label('Course', `<select id="f-course" class="field">${pre ? courseOpts(pre) : ''}</select>`, 'Only courses this institute doesn\'t have yet are listed.'),
+    onSave: () => { const iid = $('#f-inst').value, c = $('#f-course').value; if (!c) return 'Pick a course to assign.'; return () => assignCourse(iid, c); }
+  });
+  $('#f-inst').onchange = e => $('#f-course').innerHTML = courseOpts(e.target.value);
+}
+
+/* --- E2: Add instructor --- */
+function openAddInstructor(deptId, instId) {
+  const insts = instsOf(deptId);
+  const i0 = inst(instId);
+  const suggested = instId === 'lakeview' && !i0.instructors.some(x => x.name === 'Tanvi Joshi') ? 'Tanvi Joshi' : '';
+  openModal({
+    title:'Add instructor', sub:`Adds a new instructor inside ${esc(dept(deptId).short)}`, saveLabel:'Add instructor',
+    body: label('Full name', `<input id="f-name" class="field" value="${suggested}" placeholder="e.g. Tanvi Joshi">`) +
+          label('Institute', `<select id="f-inst" class="field">${insts.map(i => `<option value="${i.id}" ${i.id === instId ? 'selected' : ''}>${esc(i.name)}</option>`).join('')}</select>`) +
+          label('Course to teach (optional)', `<select id="f-course" class="field"><option value="">Decide later</option>${i0.courses.map(c => `<option>${esc(c.name)}</option>`).join('')}</select>`),
+    onSave: () => {
+      const name = $('#f-name').value.trim(), iid = $('#f-inst').value, course = $('#f-course').value;
+      if (!name) return 'Please enter the instructor\'s name.';
+      const i = inst(iid);
+      if (i.instructors.some(x => x.name.toLowerCase() === name.toLowerCase())) return `${name} already works at ${i.name}.`;
+      return () => {
+        i.instructors.push({ name, courses: course ? [course] : [], students:0, lastActive:'Just added', attendance:null, isNew:true });
+        log(`added instructor "${name}" to ${i.name}`, i.dept);
+        render(true); toast(`${name} added to ${i.name}`);
+      };
+    }
+  });
+  $('#f-inst').onchange = e => $('#f-course').innerHTML = '<option value="">Decide later</option>' + inst(e.target.value).courses.map(c => `<option>${esc(c.name)}</option>`).join('');
+}
+
+/* --- E3: Link institute --- */
+function openLinkInstitute(deptId) {
+  const unlinked = db.institutes.filter(i => !i.dept);
+  if (!unlinked.length) { toast('All institutes are already linked to a department.'); return; }
+  const ids = myDeptIds();
+  openModal({
+    title:'Link institute', sub:'Bring an unlinked school into a department', saveLabel:'Link institute',
+    body: label('Institute', `<select id="f-inst" class="field">${unlinked.map(i => `<option value="${i.id}">${esc(i.name)} · ${i.instructors.length} instructors · ${i.students} students</option>`).join('')}</select>`) +
+          label('Department', `<select id="f-dept" class="field">${deptOptions(ids, deptId)}</select>`, isAdmin() ? 'Super Admin can link to any department.' : 'You can only link institutes to departments you manage.'),
+    onSave: () => {
+      const iid = $('#f-inst').value, did = $('#f-dept').value;
+      if (!canSee(did)) return 'You can only link institutes to departments you manage.';
+      return () => {
+        const i = inst(iid); i.dept = did; i.status = 'Newly linked';
+        log(`linked ${i.name} to ${dept(did).name}`, did);
+        if (location.hash !== `#/org/dept/${did}`) go(`#/org/dept/${did}`); else render(true);
+        toast(`${i.name} is now part of ${dept(did).short}`);
+      };
+    }
+  });
+}
+
+/* --- H: Super Admin edits a Manager's departments --- */
+function openEditManager(uid) {
+  const u = db.users[uid];
+  openModal({
+    title:`Edit departments · ${esc(u.name)}`, sub:'Tick the departments this Manager should look after.', saveLabel:'Save departments',
+    body: `<div class="space-y-2" data-tour="edit-modal-list">${db.departments.map(d => { const c = COLORS[d.color]; const others = d.managers.filter(m => m !== uid).map(m => db.users[m].name);
+      return `<label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 hover:border-indigo-300 cursor-pointer">
+        <input type="checkbox" class="w-4 h-4 accent-indigo-600" value="${d.id}" ${d.managers.includes(uid) ? 'checked' : ''}>
+        <span class="w-2.5 h-2.5 rounded-full" style="background:${c.hex}"></span>
+        <span class="flex-1"><span class="font-semibold text-sm">${esc(d.name)}</span><span class="block text-xs text-slate-500">${plural(instsOf(d.id).length, 'institute')}${others.length ? ` · also managed by ${others.join(', ')}` : ''}</span></span></label>`; }).join('')}</div>`,
+    onSave: () => {
+      const picked = [...document.querySelectorAll('[data-tour="edit-modal-list"] input:checked')].map(x => x.value);
+      return () => {
+        db.departments.forEach(d => {
+          const had = d.managers.includes(uid), has = picked.includes(d.id);
+          if (has && !had) { d.managers.push(uid); log(`assigned ${u.name} as Manager of ${d.short}`, d.id); }
+          if (!has && had) { d.managers = d.managers.filter(m => m !== uid); log(`removed ${u.name} as Manager of ${d.short}`, d.id); }
+        });
+        render(true); toast(`${u.name} now looks after ${plural(picked.length, 'department')}. Switch persona to see it.`);
+      };
+    }
+  });
+}
+
+/* =====================================================================
+   GUIDED WALKTHROUGH
+   ===================================================================== */
+const hasArduino = () => inst('lakeview').courses.some(c => c.name === 'Arduino Basics');
+const TOUR = [
+  { title:'The Super Admin assigns Managers', text:'The Super Admin decides which departments each Manager looks after.',
+    run: () => { setPersona('admin', false); go('#/admin/managers'); }, target:'[data-tour="managers-table"]' },
+  { title:'Riya gets two departments', text:'Riya is given North Zone Science and West Zone Robotics.',
+    run: () => { setPersona('admin', false); go('#/admin/managers'); openEditManager('riya'); }, target:'[data-tour="edit-modal-list"]' },
+  { title:'Riya logs in', text:'Riya logs in and sees only her 2 departments, with totals across both.',
+    run: () => { setPersona('riya', false); go('#/org'); }, target:'[data-tour="portfolio"]' },
+  { title:'Arts is invisible to her', text:'South Zone Arts isn\'t hers, so it doesn\'t appear at all.',
+    run: () => { setPersona('riya', false); go('#/org'); }, target:'[data-tour="dept-area"]' },
+  { title:'Department dashboard', text:'The department dashboard shows institutes, instructors, students and progress for this department only.',
+    run: () => { setPersona('riya', false); go('#/org/dept/science'); }, target:'[data-tour="dept-kpis"]' },
+  { title:'Shared people counted once', text:'People who work at two schools are counted once. (Arjun Mehta teaches at Sunrise and Green Valley.)',
+    run: () => { setPersona('riya', false); go('#/org/dept/science'); const t = $('#tip-instructors'); if (t) t.classList.add('force'); }, target:'[data-tour="kpi-instructors"]' },
+  { title:'Problem spotted', text:'Problem spotted: Lakeview\'s progress is low.',
+    run: () => { setPersona('riya', false); go('#/org/dept/science'); }, target:'[data-tour="inst-row-lakeview"]' },
+  { title:'Fix it: assign a course', text:'Riya can fix things herself: assign a course… (Press Next to save “Arduino Basics” for Lakeview.)',
+    run: () => { setPersona('riya', false); go('#/org/dept/science/inst/lakeview'); if (!hasArduino()) openAssignCourse('science', 'lakeview'); },
+    target: () => hasArduino() ? '[data-tour="kpi-courses"]' : '[data-tour="assign-modal"]' },
+  { title:'Every change is recorded', text:'…and every change is recorded. Lakeview now has 5 courses, and the change is at the top of the activity log.',
+    run: () => { setPersona('riya', false); closeModal(); if (!hasArduino()) assignCourse('lakeview', 'Arduino Basics'); go('#/org/activity'); }, target:'[data-tour="activity-first"]' },
+  { title:'Drill down to one student', text:'She can drill down all the way to a single student: Sunrise › Students › Aarav Shah.',
+    run: () => { setPersona('riya', false); go('#/org/dept/science/inst/sunrise/student/aarav'); }, target:'[data-tour="student-profile"]' },
+  { title:'Breadcrumbs', text:'Breadcrumbs always show where you are in the hierarchy. Click any crumb to jump back up a level.',
+    run: () => { setPersona('riya', false); go('#/org/dept/science/inst/sunrise/student/aarav'); }, target:'[data-tour="crumbs"]' },
+  { title:'Access is blocked', text:'If she tries to open a department that isn\'t hers, access is blocked.',
+    run: () => { setPersona('riya', false); go('#/org/dept/arts'); }, target:'[data-tour="denied"]' },
+  { title:'Two Managers, one department', text:'Vikram also manages West Zone Robotics. A department can have more than one Manager.',
+    run: () => { setPersona('vikram', false); go('#/org'); }, target:'[data-tour="dept-area"]' },
+  { title:'Summary', text:'', summary:true,
+    run: () => { setPersona('riya', false); go('#/how-it-works'); }, target:null }
+];
+
+function startTour() {
+  db = clone(DATA);                    // start from clean sample data
+  clearTimeout(toastTimer); $('#toast-root').innerHTML = '';
+  clearTimeout(toastTimer); $('#toast-root').innerHTML = '';
+  state.tour = { active:true, step:0 };
+  document.body.classList.add('tour-open');
+  $('#tour-btn').classList.add('hidden');
+  goStep(0);
+}
+function endTour() {
+  state.tour.active = false;
+  document.body.classList.remove('tour-open');
+  $('#tour-btn').classList.remove('hidden');
+  clearHighlight(); closeModal();
+  $('#tour-panel').innerHTML = '';
+}
+function clearHighlight() { document.querySelectorAll('.tour-hl').forEach(e => e.classList.remove('tour-hl')); document.querySelectorAll('.tip.force').forEach(e => e.classList.remove('force')); }
+function goStep(n) {
+  n = Math.max(0, Math.min(TOUR.length - 1, n));
+  state.tour.step = n;
+  const s = TOUR[n];
+  closeModal();
+  s.run();
+  renderTourPanel();
+  const sel = typeof s.target === 'function' ? s.target() : s.target;
+  requestAnimationFrame(() => {
+    if (n === 5) { const t = $('#tip-instructors'); if (t) t.classList.add('force'); }
+    if (!sel) return;
+    const el = document.querySelector(sel);
+    if (el) { el.classList.add('tour-hl'); el.scrollIntoView({ block:'center', behavior:'smooth' }); }
+  });
+}
+function renderTourPanel() {
+  const n = state.tour.step, s = TOUR[n], last = n === TOUR.length - 1;
+  const chain = ['Assigned by Super Admin', 'Sees only her departments', 'Drills down level by level', 'Can make changes', 'Everything logged'];
+  $('#tour-panel').innerHTML = `
+    <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+      <div class="font-bold">▶ Guided walkthrough</div>
+      <button onclick="endTour()" class="text-slate-400 hover:text-slate-700 text-xl leading-none" title="Close">×</button>
+    </div>
+    <div class="px-6 pt-5">
+      <div class="flex justify-between text-xs font-semibold text-slate-500 mb-2"><span>Step ${n + 1} of ${TOUR.length}</span><span>${Math.round((n + 1) / TOUR.length * 100)}%</span></div>
+      <div class="h-1.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-indigo-600 rounded-full transition-all" style="width:${(n + 1) / TOUR.length * 100}%"></div></div>
+    </div>
+    <div class="px-6 py-6 flex-1 overflow-y-auto">
+      <div class="w-10 h-10 rounded-full bg-indigo-600 text-white font-bold flex items-center justify-center">${n + 1}</div>
+      <h3 class="text-xl font-bold mt-4">${s.title}</h3>
+      ${s.summary ? `<div class="mt-4 space-y-2">${chain.map((c, k) => `<div class="flex items-center gap-3"><span class="w-7 h-7 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold flex items-center justify-center">${k + 1}</span><span class="text-sm font-semibold text-slate-800">${c}</span></div>${k < chain.length - 1 ? '<div class="ml-3 text-indigo-300 leading-none">↓</div>' : ''}`).join('')}</div>
+        <p class="text-sm text-slate-500 mt-5">The page behind this panel is a one-page recap you can leave on screen.</p>` :
+        `<p class="text-slate-600 mt-3 leading-relaxed text-[15px]">${s.text}</p>`}
+      <div class="mt-8 border-t border-slate-100 pt-4"><div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">All steps</div>
+        <ol class="space-y-0.5">${TOUR.map((t, k) => `<li><button onclick="goStep(${k})" class="w-full text-left text-xs px-2 py-1.5 rounded-md flex gap-2 ${k === n ? 'bg-indigo-50 text-indigo-700 font-semibold' : k < n ? 'text-slate-400 hover:bg-slate-50' : 'text-slate-600 hover:bg-slate-50'}"><span class="w-4 text-right">${k + 1}.</span>${t.title}</button></li>`).join('')}</ol></div>
+    </div>
+    <div class="px-6 py-4 border-t border-slate-100 flex justify-between gap-3">
+      <button class="btn btn-ghost" onclick="goStep(${n - 1})" ${n === 0 ? 'disabled style="opacity:.4;cursor:not-allowed"' : ''}>← Back</button>
+      ${last ? `<button class="btn btn-primary" onclick="endTour()">Finish ✓</button>` : `<button class="btn btn-primary" id="tour-next" onclick="goStep(${n + 1})">Next →</button>`}
+    </div>`;
+}
+document.addEventListener('keydown', e => {
+  if (!state.tour.active || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  if (e.key === 'ArrowRight') goStep(state.tour.step + 1);
+  if (e.key === 'ArrowLeft') goStep(state.tour.step - 1);
+  if (e.key === 'Escape') endTour();
+});
+
+render();
+</script>
+</body>
+</html>
